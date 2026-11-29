@@ -1,0 +1,32 @@
+name: 云端连通性探测
+
+on:
+  workflow_dispatch:
+    inputs:
+      note:
+        description: '备注（可留空）'
+        required: false
+        default: 'probe'
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 安装 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 安装依赖
+        run: pip install requests
+
+      - name: 执行探测
+        run: python scripts/probe.py

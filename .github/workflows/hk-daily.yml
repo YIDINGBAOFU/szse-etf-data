@@ -125,3 +125,31 @@ jobs:
           path: |
             hk_data/manifest.json
           retention-days: 7
+
+  # 仅在采集作业失败时发送邮件通知；发件凭据来自仓库 Secrets，不落任何代码文件
+  notify:
+    needs: collect
+    if: ${{ always() && needs.collect.result == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: 安装 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 发送失败通知邮件
+        env:
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python scripts/notify_failure.py

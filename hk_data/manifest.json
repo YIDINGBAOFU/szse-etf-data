@@ -1,0 +1,64 @@
+{
+ "updated_at": "2026-11-29T17:04:36+08:00",
+ "latest": {
+  "daily": "2026-11-27",
+  "ggt": "2026-11-27",
+  "etf": "2026-11-26",
+  "short": "2026-11-27"
+ },
+ "datasets": {
+  "daily": [
+   "2026-11-27"
+  ],
+  "ggt": [
+   "2026-11-27"
+  ],
+  "etf": [
+   "2026-11-26"
+  ],
+  "short": [
+   "2026-11-27"
+  ]
+ },
+ "schema": {
+  "daily": [
+   "code",
+   "date",
+   "open",
+   "high",
+   "low",
+   "close",
+   "volume",
+   "amount"
+  ],
+  "ggt": [
+   "date",
+   "code",
+   "name",
+   "hold_shares",
+   "hold_mcap",
+   "ratio_free",
+   "ratio_total",
+   "hold_change",
+   "close_price",
+   "hold_ratio"
+  ],
+  "etf": [
+   "date",
+   "code",
+   "name",
+   "shares",
+   "source"
+  ],
+  "short": [
+   "date",
+   "code",
+   "name",
+   "ss_shares",
+   "ss_amount",
+   "total_shares",
+   "total_amount",
+   "ss_ratio_pct"
+  ]
+ }
+}

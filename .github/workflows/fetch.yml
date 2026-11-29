@@ -1,10 +1,9 @@
 name: 深交所ETF份额抓取
 
 on:
-  # 定时触发已停用：深交所接口在境外 runner 上不可达（实测 Connection reset），
-  # 每天必然失败，且会与 hk-daily 抢占推送。保留手动触发备用。
-  # schedule:
-  #   - cron: '30 10 * * 1-5'
+  schedule:
+    # GitHub 用 UTC，北京 18:30 = UTC 10:30，周一到周五收盘后跑
+    - cron: '30 10 * * 1-5'
   workflow_dispatch:
     inputs:
       mode:
@@ -89,3 +88,31 @@ jobs:
           name: szse-data-${{ github.run_number }}
           path: data/
           retention-days: 7
+
+  # 仅在抓取作业失败时发送邮件通知；发件凭据来自仓库 Secrets，不落任何代码文件
+  notify:
+    needs: fetch
+    if: ${{ always() && needs.fetch.result == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: 安装 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 发送失败通知邮件
+        env:
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python scripts/notify_failure.py

@@ -29,6 +29,10 @@ jobs:
   collect:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # 脚本在 scripts/ 下执行，数据必须落到仓库根的 hk_data/
+      HK_DATA_ROOT: ${{ github.workspace }}/hk_data
+      HK_RATE_PER_MIN: '40'
 
     steps:
       - name: 检出仓库

@@ -1,0 +1,124 @@
+name: 港股每日增量补数
+
+# 防封策略（本流水线的核心约束）：
+# 1. 全市场日线不再逐只请求 kline（3431 次），改用 clist 分页批量快照（35 次），
+#    实测两者开盘/收盘/最高/最低/成交量/成交额完全一致，请求量降低 98 倍。
+# 2. 全局令牌桶 40 次/分钟 + 随机抖动，实测东财 30~40 次/分即触发限流，留足余量。
+# 3. 一旦命中 403/429，脚本抛 Blocked 立即退出，后续东财类采集全部跳过，
+#    绝不在被限流状态下继续撞接口（那才是真正导致长时封禁的原因）。
+# 4. 单日总请求约 78 次，约 2 分钟跑完。
+on:
+  schedule:
+    # UTC 10:30 = 北京 18:30，港股 16:10 收市之后，留足出数时间
+    - cron: '30 10 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      note:
+        description: '手动触发备注'
+        required: false
+        default: 'manual'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hk-daily
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 安装 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: 安装依赖
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests
+
+      - name: 采集港股日线（clist 批量，35 请求）
+        id: daily
+        continue-on-error: true
+        working-directory: scripts
+        run: python collect_daily.py
+
+      - name: 采集港股通持股（2 请求）
+        id: ggt
+        if: steps.daily.outcome == 'success'
+        continue-on-error: true
+        working-directory: scripts
+        run: python collect_ggt.py
+
+      - name: 采集 ETF 份额（约 40 请求）
+        id: etf
+        if: steps.daily.outcome == 'success'
+        continue-on-error: true
+        working-directory: scripts
+        run: python collect_etf.py
+
+      - name: 采集沽空数据（港交所，1 次下载）
+        id: short
+        continue-on-error: true
+        working-directory: scripts
+        run: python collect_short.py
+
+      - name: 生成 manifest
+        working-directory: scripts
+        run: python build_manifest.py
+
+      - name: 采集结果汇总
+        run: |
+          echo "日线: ${{ steps.daily.outcome }}"
+          echo "港股通: ${{ steps.ggt.outcome }}"
+          echo "ETF: ${{ steps.etf.outcome }}"
+          echo "沽空: ${{ steps.short.outcome }}"
+          if [ "${{ steps.daily.outcome }}" != "success" ] && \
+             [ "${{ steps.short.outcome }}" != "success" ]; then
+            echo "::error::四类数据全部采集失败，请查看上方日志"
+            exit 1
+          fi
+          if [ "${{ steps.daily.outcome }}" != "success" ]; then
+            echo "::warning::日线采集未成功，本次跳过东财类其余采集（防封保护），沽空已照常执行"
+          fi
+
+      - name: 提交数据回仓库
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add hk_data/
+          if git diff --cached --quiet; then
+            echo "数据无变化，跳过提交"
+            exit 0
+          fi
+          git commit -m "data: 港股增量 $(date -u -d '+8 hours' +%Y-%m-%d)"
+          for i in 1 2 3; do
+            if git push; then
+              echo "推送成功"
+              exit 0
+            fi
+            echo "推送被拒，第 $i 次 rebase 重试"
+            git pull --rebase --autostash origin main || true
+            sleep 5
+          done
+          echo "::error::推送连续失败"
+          exit 1
+
+      - name: 保留运行日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hk-log-${{ github.run_number }}
+          path: |
+            hk_data/manifest.json
+          retention-days: 7

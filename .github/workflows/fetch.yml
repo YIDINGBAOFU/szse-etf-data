@@ -1,9 +1,10 @@
 name: 深交所ETF份额抓取
 
 on:
-  schedule:
-    # GitHub 用 UTC，北京 18:30 = UTC 10:30，周一到周五收盘后跑
-    - cron: '30 10 * * 1-5'
+  # 定时触发已停用：深交所接口在境外 runner 上不可达（实测 Connection reset），
+  # 每天必然失败，且会与 hk-daily 抢占推送。保留手动触发备用。
+  # schedule:
+  #   - cron: '30 10 * * 1-5'
   workflow_dispatch:
     inputs:
       mode:

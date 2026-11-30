@@ -69,6 +69,26 @@ jobs:
         run: |
           python scripts/fetch_szse_etf_shares.py --mode "${{ github.event.inputs.mode || 'incr' }}" --days "${{ github.event.inputs.days || '15' }}"
 
+      # 入库前质量校验：G1 单条合理性 / G2 对账连续性 检出高风险则阻断本次入库并触发邮件；无问题不打扰
+      - name: 数据质量校验（三道关）
+        id: quality
+        run: |
+          set +e
+          python scripts/validate_quality.py --scope cloud --repo-root . --etf-dir data \
+            --online --block-gates G1,G2 --block-level high \
+            --report quality_report.md --json quality_report.json
+          code=$?
+          echo "质量校验退出码=$code（0=通过 1=需关注 2=阻断）"
+          if [ -f quality_report.md ]; then cat quality_report.md >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ "$code" = "2" ]; then
+            echo "::error::检出高风险数据问题（G1/G2），已阻断本次入库，明细见 quality_report.md"
+            exit 1
+          elif [ "$code" = "1" ]; then
+            echo "::warning::检出需关注的数据问题，已放行入库，明细见 quality_report.md"
+          else
+            echo "质量校验通过，无阻断级问题"
+          fi
+
       - name: 提交数据回仓库
         run: |
           git config user.name  "github-actions[bot]"
@@ -86,7 +106,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: szse-data-${{ github.run_number }}
-          path: data/
+          path: |
+            data/
+            quality_report.md
+            quality_report.json
           retention-days: 7
 
   # 仅在抓取作业失败时发送邮件通知；发件凭据来自仓库 Secrets，不落任何代码文件

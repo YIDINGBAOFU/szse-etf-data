@@ -1,11 +1,11 @@
 {
  "scope": "cloud",
- "generated_at": "2026-11-30T00:19:38",
- "elapsed_sec": 2.0,
+ "generated_at": "2026-11-30T01:11:00",
+ "elapsed_sec": 1.9,
  "summary": {
-  "total": 5,
+  "total": 6,
   "high": 5,
-  "mid": 0,
+  "mid": 1,
   "low": 0,
   "hist_archived": 0
  },
@@ -18,6 +18,16 @@
    "code": "03378",
    "date": "2026-11-27",
    "detail": "open=22.74 不在[19.6,20.94] 越界 8.60%",
+   "sample": null
+  },
+  {
+   "gate": "G3",
+   "level": "mid",
+   "kind": "最新日期滞后",
+   "market": "HK",
+   "code": "",
+   "date": "2026-11-27",
+   "detail": "落后最近交易日 2026-11-30 共 1 个交易日 (云端港股日文件)",
    "sample": null
   },
   {

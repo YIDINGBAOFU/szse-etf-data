@@ -111,6 +111,8 @@ GAP_LIMIT = {"A": 12, "HK": 10, "ETF": 12}
 
 # 港股长期停牌豁免(已知, 见历史核查结论)
 HK_SUSPEND_WHITELIST = {"00754", "02627", "02629", "00853", "02172", "02252", "02555"}
+# A股长期无数据/疑退市标的：本地缓存最新日已定格，不再计入「滞后」告警（低风险"长期停牌已豁免"记录）
+ASHARE_SUSPEND_WHITELIST = {"000004", "sz000004", "000016", "sz000016"}
 
 
 def parse_date(s):
@@ -168,6 +170,8 @@ class SeriesChecker:
         self.code = code
         self.prev_close = None
         self.prev_date = None
+        self.prev_flat = False   # 前一交易日是否为「四价相等」占位行
+        self.prev_v = None       # 前一交易日成交量(用于识别无成交占位行)
         self.limit = prev_limit
         self.bars = 0
 
@@ -215,8 +219,13 @@ class SeriesChecker:
             ratio = c / self.prev_close
             if ratio > 5 or ratio < 0.2:
                 scale_hit = True
-                add("G1", "high", "价格量级突变", self.market, self.code, date,
-                    f"前收 {self.prev_close} → 收盘 {c}，放大 {ratio:.1f} 倍（疑似串写/单位错误）")
+                if self.prev_flat and not self.prev_v:
+                    add("G1", "low", "停牌占位行导致基准失真", self.market, self.code, date,
+                        f"前一交易日为无成交量占位行(四价相等)，前收 {self.prev_close} → 收盘 {c}，"
+                        f"放大 {ratio:.1f} 倍（基准取自占位价，非数据错误）")
+                else:
+                    add("G1", "high", "价格量级突变", self.market, self.code, date,
+                        f"前收 {self.prev_close} → 收盘 {c}，放大 {ratio:.1f} 倍（疑似串写/单位错误）")
         # 涨跌幅异常(该标的前两个交易日视为新股首日/复牌首日, 豁免)
         if self.prev_close and self.prev_close > 0 and not scale_hit:
             r = c / self.prev_close - 1
@@ -238,6 +247,8 @@ class SeriesChecker:
             add("G1", "low", "停牌记录在库", self.market, self.code, date, "tradestatus=0")
         self.prev_close = c
         self.prev_date = date
+        self.prev_flat = (o is not None and o == h == l == c)
+        self.prev_v = v
 
 
 # ---------------------------------------------------------------- 数据源: A股缓存
@@ -899,7 +910,8 @@ def main():
         info = check_continuity("A", a["counts"], "A股缓存", calendar=cal_a)
         info["rows"] = a["rows"]; info["files"] = a["files"]
         g2info["A股缓存"] = info
-        cov = check_coverage("A", a["last_by_code"], a["counts"], "A股缓存", calendar=cal_a)
+        cov = check_coverage("A", a["last_by_code"], a["counts"], "A股缓存",
+                             whitelist=ASHARE_SUSPEND_WHITELIST, calendar=cal_a)
         cov["rows"] = a["rows"]; cov["min_date"] = min(a["counts"]) if a["counts"] else "?"
         cov["max_date"] = cov.get("max_date", "?")
         g3info["A股缓存(compat_*.csv)"] = cov

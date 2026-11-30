@@ -139,8 +139,12 @@ def load_trade_calendar(market, refresh_days=7):
     try:
         if market == "A":
             import akshare as ak
-            df = ak.tool_trade_date_hist_sina()
-            col = df.columns[0]
+            # akshare 1.20.45 起把 tool_trade_date_hist_sina 更名为 calendar_trade_date_hist_sina，
+            # 兼容新旧两个接口名，避免库升级后 AttributeError 再次退回工作日法
+            fn = getattr(ak, "calendar_trade_date_hist_sina", None) or getattr(ak, "tool_trade_date_hist_sina", None)
+            if fn is None:
+                raise AttributeError("akshare 未提供 A股交易日历接口 calendar_trade_date_hist_sina / tool_trade_date_hist_sina")
+            df = fn()
             days = sorted({str(x)[:10] for x in df[col].tolist()})
         else:
             bars, err = fetch_eastmoney_bars("116.00700", beg="19900101")  # 腾讯控股

@@ -145,6 +145,7 @@ def load_trade_calendar(market, refresh_days=7):
             if fn is None:
                 raise AttributeError("akshare 未提供 A股交易日历接口 calendar_trade_date_hist_sina / tool_trade_date_hist_sina")
             df = fn()
+            col = df.columns[0]
             days = sorted({str(x)[:10] for x in df[col].tolist()})
         else:
             bars, err = fetch_eastmoney_bars("116.00700", beg="19900101")  # 腾讯控股

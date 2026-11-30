@@ -3,7 +3,8 @@ name: 每周数据质量体检
 # 每周一北京时间 09:00（UTC 01:00）跑一次全量体检：
 #   1) 三道关全量扫描（单条合理性 G1 / 对账连续性 G2 / 覆盖度 G3）
 #   2) 报告归档到 quality_history/ 便于看趋势，同时作为 Artifact 留存
-#   3) 检出高风险才让流水线失败并触发邮件通知；全部通过不发信，避免打扰
+#   3) 仅当 G1（单条合理性）/ G2（对账连续性）检出高风险才让流水线失败并触发邮件；
+#      G3（覆盖度）问题只写入报告与归档，不阻断流水线（数据源未接入时不制造固定假阳性）
 on:
   schedule:
     - cron: '0 1 * * 1'
@@ -41,8 +42,9 @@ jobs:
         id: audit
         run: |
           set +e
+          # 阻断门仅 G1、G2；G3 仍照常检查并出报告，但不参与阻断判定
           python scripts/validate_quality.py --scope cloud --repo-root . --etf-dir data \
-            --online --block-gates "" --block-level high \
+            --online --block-gates G1,G2 --block-level high \
             --report quality_report.md --json quality_report.json
           code=$?
           echo "code=$code" >> "$GITHUB_OUTPUT"

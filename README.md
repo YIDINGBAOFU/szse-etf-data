@@ -14,7 +14,7 @@ GitHub Actions 的机器用的是微软云自己的出口 IP，和你的宽带 I
 .
 ├── .github/workflows/fetch.yml        # 定时任务
 ├── scripts/fetch_szse_etf_shares.py   # 抓取脚本
-├── data/szse_etf_shares.csv           # 数据（自动生成，每日提交）
+├── data/etf_shares.csv           # 数据（自动生成，每日提交）
 └── README.md
 ```
 
@@ -42,7 +42,7 @@ GitHub Actions 的机器用的是微软云自己的出口 IP，和你的宽带 I
 **4. 手动跑一次全量**
 仓库 → Actions → 左侧「深交所ETF份额抓取」→ 右侧 **Run workflow** → mode 选 **full** → Run。
 
-全量要抓约 30 个区间（2015 年至今，每区间半年），每区间间隔 3~6 秒，整体约 3~5 分钟。跑完 `data/szse_etf_shares.csv` 就有约 20 万行。
+全量要抓约 30 个区间（2015 年至今，每区间半年），每区间间隔 3~6 秒，整体约 3~5 分钟。跑完 `data/etf_shares.csv` 就有约 20 万行。
 
 **5. 之后不用管**
 工作日每天 18:30 自动增量抓最近 15 天，自动 commit 回仓库。
@@ -50,20 +50,20 @@ GitHub Actions 的机器用的是微软云自己的出口 IP，和你的宽带 I
 ## 本机怎么读
 
 ```
-https://raw.githubusercontent.com/<你的用户名>/szse-etf-data/main/data/szse_etf_shares.csv
+https://raw.githubusercontent.com/<你的用户名>/szse-etf-data/main/data/etf_shares.csv
 ```
 
 Python 直接读：
 
 ```python
 import pandas as pd
-URL = "https://raw.githubusercontent.com/<你的用户名>/szse-etf-data/main/data/szse_etf_shares.csv"
+URL = "https://raw.githubusercontent.com/<你的用户名>/szse-etf-data/main/data/etf_shares.csv"
 df = pd.read_csv(URL, dtype={"基金代码": str})
 # 取某只 ETF 的份额时间序列
 sub = df[df["基金代码"] == "159915"].sort_values("日期")
 ```
 
-国内访问 raw.githubusercontent.com 偶尔会慢或超时，脚本里建议加一层重试，或改用 `https://cdn.jsdelivr.net/gh/<用户名>/<仓库>@main/data/szse_etf_shares.csv`（jsDelivr 在国内更稳，但缓存约 12 小时）。
+国内访问 raw.githubusercontent.com 偶尔会慢或超时，脚本里建议加一层重试，或改用 `https://cdn.jsdelivr.net/gh/<用户名>/<仓库>@main/data/etf_shares.csv`（jsDelivr 在国内更稳，但缓存约 12 小时）。
 
 ## 反封禁设计
 

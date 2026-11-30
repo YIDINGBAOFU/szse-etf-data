@@ -11,7 +11,7 @@
 1) 按"半年一个区间"批量查询，一次请求拿全市场，不再按"交易日 × 代码"逐条打
 2) 请求间隔随机 3~6 秒，全局串行，绝不并发
 3) 连续失败 3 次即停止本轮，冷却后下次定时任务再补
-4) 结果追加进 data/szse_etf_shares.csv，按 (日期, 基金代码) 去重
+4) 结果追加进 data/etf_shares.csv，按 (日期, 基金代码) 去重
 5) 全程可重复执行，幂等，中断后下次继续补齐缺口
 
 用法：
@@ -47,7 +47,7 @@ HEADERS = {
     "Accept-Language": "zh-CN,zh;q=0.9",
 }
 
-DATA_FILE = os.path.join("data", "szse_etf_shares.csv")
+DATA_FILE = os.path.join("data", "etf_shares.csv")
 COLS = ["日期", "基金代码", "基金简称", "基金份额"]
 
 START_YEAR = 2015            # 全量模式的起始年份

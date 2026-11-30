@@ -1,25 +1,15 @@
 {
  "scope": "cloud",
- "generated_at": "2026-11-30T02:20:51",
+ "generated_at": "2026-11-30T03:15:38",
  "elapsed_sec": 3.3,
  "summary": {
-  "total": 6,
-  "high": 5,
+  "total": 5,
+  "high": 4,
   "mid": 1,
   "low": 0,
   "hist_archived": 0
  },
  "issues": [
-  {
-   "gate": "G1",
-   "level": "high",
-   "kind": "开盘越界",
-   "market": "HK",
-   "code": "03378",
-   "date": "2026-11-27",
-   "detail": "open=22.74 不在[19.6,20.94] 越界 8.60%",
-   "sample": null
-  },
   {
    "gate": "G3",
    "level": "mid",

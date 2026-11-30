@@ -95,6 +95,26 @@ jobs:
             echo "::warning::日线采集未成功，本次跳过东财类其余采集（防封保护），沽空已照常执行"
           fi
 
+      # 入库前质量校验：仅查本地连续性与覆盖度（不联网，避免触发东财限速）；G1/G2 高风险则阻断提交并触发邮件
+      - name: 数据质量校验（三道关）
+        id: quality
+        run: |
+          set +e
+          python scripts/validate_quality.py --scope cloud --repo-root . \
+            --block-gates G1,G2 --block-level high \
+            --report quality_report.md --json quality_report.json
+          code=$?
+          echo "质量校验退出码=$code（0=通过 1=需关注 2=阻断）"
+          if [ -f quality_report.md ]; then cat quality_report.md >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ "$code" = "2" ]; then
+            echo "::error::检出高风险数据问题（G1/G2），已阻断本次入库，明细见 quality_report.md"
+            exit 1
+          elif [ "$code" = "1" ]; then
+            echo "::warning::检出需关注的数据问题，已放行入库，明细见 quality_report.md"
+          else
+            echo "质量校验通过，无阻断级问题"
+          fi
+
       - name: 提交数据回仓库
         run: |
           git config user.name  "github-actions[bot]"

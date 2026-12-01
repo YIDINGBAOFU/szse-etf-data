@@ -1,9 +1,17 @@
 # -*- coding: utf-8 -*-
-"""港股全市场日线增量采集
+"""港股通标的日线增量采集
+
+口径（2026-12-01 收窄）：只采「港股通可买」标的，即沪港通/深港通下港股通现存标的，
+不再采港股全市场。
+- 清单来源：东财港股通板块 fs=b:DLMK0146，实测 666 只，全部为股票，
+  天然不含 ETF / 杠杆产品 / 人民币柜台重复标的（-R/-WR/-UR/-SWR/-U 均为 8 开头，板块内 0 条）。
+- 交叉验证：与港股通持股数据 RPT_MUTUAL_STOCK_HOLDRANKS（668 条）比对，
+  板块内 666 只全部有持股记录，差集为 0；仅 02384、02963 有持仓但已不在板块（调出残留）。
+- 该板块由交易所名单动态驱动，每半年调整自动跟随，无需硬编码代码表。
 
 原理：东财 clist 快照的 f17开 / f2收 / f15高 / f16低 / f5量 / f6额
-在收盘后等价于当日 K 线，实测与逐只 kline 完全一致（3431 只抽样零误差）。
-因此每日全市场日线只需 35 次分页请求，而不是 3431 次。
+在收盘后等价于当日 K 线，实测与逐只 kline 完全一致。
+口径收窄后每日只需约 7 次分页请求（原全市场 35 次）。
 
 容错（2026-12-02 新增，针对 11-30 那次 pn=4 连续 502 拖垮全链路）：
 - 启动先探测入口，避免一开始就撞在坏入口上
@@ -18,7 +26,9 @@ from common import (Blocked, LIMITER, PUSH2_HOSTS, already_done, choose_entry, d
                     fetch_latest_trade_date, log, main_wrap, now_cst, num, http_json,
                     write_csv_gz)
 
-FS = "m:116+t:3,m:116+t:1,m:116+t:4"   # 主板股票 + ETF/信托 + GEM，合计 3431 只
+FS = "b:DLMK0146"   # 港股通可买标的（沪港通+深港通），实测 666 只，纯股票
+# 板块总量合理性区间：超出说明板块参数被改动或接口换了口径，宁可报错也不写错数据
+EXPECT_MIN, EXPECT_MAX = 400, 900
 PAGE = 100
 FIELDS = "f12,f14,f17,f2,f15,f16,f5,f6,f18"
 HEADER = ["code", "date", "open", "high", "low", "close", "volume", "amount"]
@@ -93,7 +103,7 @@ def collect():
             got += 1
         return got
 
-    for pn in range(1, 45):
+    for pn in range(1, 11):
         try:
             t, diff = fetch_page(pn)
         except Blocked:
@@ -106,6 +116,10 @@ def collect():
         if t is None:
             log(f"pn={pn} 无数据，结束分页")
             break
+        if t is not None and not (EXPECT_MIN <= t <= EXPECT_MAX):
+            raise RuntimeError(
+                f"港股通板块 total={t} 超出合理区间 [{EXPECT_MIN},{EXPECT_MAX}]，"
+                f"疑似板块参数失效或接口口径变化，未写入")
         total = t
         if not diff:
             break
@@ -141,6 +155,9 @@ def collect():
     if not rows:
         raise RuntimeError("日线数据为空，未写入")
 
+    if not (EXPECT_MIN <= len(rows) <= EXPECT_MAX):
+        raise RuntimeError(f"仅采到 {len(rows)} 只，超出港股通合理区间，未写入")
+
     # 快照不带日期，只能用参考标的的收盘价做指纹，确认采到的确实是 trade_date 这一天的行情。
     # 线上若 kline 更新滞后（快照已是新一天、权威交易日还停在前一天），不拦下来就会把
     # 新一天的价格贴上旧日期写进历史，回测从此整体错位一天——比少采一天严重得多。
@@ -156,7 +173,7 @@ def collect():
     else:
         log("::warning::00700 无收盘价（可能停牌），跳过日期指纹校验")
 
-    expect = total or 3431
+    expect = total or 666
     coverage = len(seen) / expect
     if missing or coverage < MIN_COVERAGE:
         if coverage < MIN_COVERAGE:

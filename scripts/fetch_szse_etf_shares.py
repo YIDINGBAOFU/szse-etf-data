@@ -1,7 +1,16 @@
 # -*- coding: utf-8 -*-
 """
-深交所 ETF 基金份额抓取（GitHub Actions 版）
+深交所 ETF 基金份额抓取（GitHub Actions 版）——【2026-12-01 起已停用】
 ================================================
+【停用说明】
+按用户要求，本条「深市全市场 ETF 份额」采集链路已下线。
+仓库内 ETF 数据统一收口到手机 App「ETF看板」更新后上传的
+data/etf_dash/latest.json（当日快照 data/etf_dash/YYYY-MM-DD.json.gz），
+口径只保留 4 只：510300 / 159915 / 510050 / 588000。
+历史文件 data/etf_shares.csv 保留不再更新。
+临时恢复：运行前设置环境变量 ETF_SZSE_COLLECT_ENABLE=1。
+以下为原始说明，保留备查。
+
 数据源：深圳证券交易所 基金产品 - 基金规模 - 日频数据
 接口：https://www.szse.cn/api/report/ShowReport
       参数 CATALOGID=scsj_fund_jjgm / TABKEY=tab1 / jjlb=ETF
@@ -207,4 +216,12 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # 【停用开关】默认停用，直接以 0 退出，不发出任何请求。
+    # 临时恢复：ETF_SZSE_COLLECT_ENABLE=1 python fetch_szse_etf_shares.py ...
+    if os.environ.get("ETF_SZSE_COLLECT_ENABLE", "0") != "1":
+        print("[SKIP] 深交所 ETF 份额抓取已停用。")
+        print("       ETF 数据改由手机 App「ETF看板」更新后上传 "
+              "data/etf_dash/latest.json（4 只：510300/159915/510050/588000）。")
+        print("       临时恢复：设置环境变量 ETF_SZSE_COLLECT_ENABLE=1 后再运行。")
+        sys.exit(0)
     sys.exit(main())

@@ -1,5 +1,22 @@
 # 深交所 ETF 份额数据中转站
 
+> **⚠️ 2026-12-01 口径变更：ETF 数据已统一收口到手机 App**
+>
+> 仓库内 ETF 数据现在只有一个来源：手机 App「ETF看板」更新后直接上传。
+>
+> | 路径 | 说明 |
+> |---|---|
+> | `data/etf_dash/latest.json` | 主文件，每次上传整份覆盖 |
+> | `data/etf_dash/YYYY-MM-DD.json.gz` | 当日快照，只增不改 |
+>
+> 口径只保留 **4 只**：`510300` 沪深300ETF、`159915` 创业板ETF、`510050` 上证50ETF、`588000` 科创50ETF。
+>
+> 原先两条云端自动采集链路均已停用（历史文件保留、不再更新）：
+> - `scripts/collect_etf.py` —— 19 只宽基 ETF 份额（产出 `hk_data/etf/`）
+> - `scripts/fetch_szse_etf_shares.py` —— 深市全市场 ETF 份额（产出 `data/etf_shares.csv`）
+>
+> **后果：不在 App 里点「更新数据」，这里就没有新 ETF 数据。**
+
 把深交所全市场 ETF 日频份额数据，用 GitHub Actions 免费抓取并托管成 CSV。
 本机只读 `raw.githubusercontent.com` 就行，完全不碰深交所，从根上绕开"本机出口 IP 被深交所封禁"的问题。
 
@@ -142,7 +159,41 @@ https://raw.githubusercontent.com/YIDINGBAOFU/szse-etf-data/main/hk_data/
 
 补历史某天：把 `hk_data/` 下对应文件删掉再触发即可（脚本见到文件不存在就会重采）。
 
+## ETF 看板数据（现行唯一口径，4 只）
+
+由手机 App「ETF看板」更新后直接上传，不经过 GitHub Actions。读取：
+
+```python
+import json, urllib.request
+URL = "https://raw.githubusercontent.com/YIDINGBAOFU/szse-etf-data/main/data/etf_dash/latest.json"
+d = json.loads(urllib.request.urlopen(URL).read().decode("utf-8"))
+# d["codes"] = ["510300","159915","510050","588000"]
+# d["dates"] = 交易日序列，末项为最新
+# d["daily"] = [{d,c,sc,sh,nav,cl,am,nf,ne,dsc,ret,ix,ixr}, ...]
+```
+
+| 字段 | 含义 |
+|---|---|
+| `sc` | 规模（亿元）= 份额 x 单位净值 |
+| `sh` | 份额（亿份） |
+| `nav` | 单位净值 |
+| `cl` | 收盘价 |
+| `am` | 成交额（亿元） |
+| `nf` | 净申赎（亿元）= 份额变动 x 当日净值 |
+| `ne` | 净值效应（亿元）= 前一日份额 x 净值变动 |
+| `dsc` | 规模变动（亿元） |
+| `ret` | 净值涨跌（%） |
+| `ix` / `ixr` | 对应指数点位 / 指数涨跌（%） |
+
 ## 已停用
 
-`fetch.yml`（深交所 ETF 份额）的定时触发已关闭：深交所接口在境外 runner 上
-`Connection reset`，每天必然失败。`hk-daily` 作为替代方案覆盖了港股场景。
+**2026-12-01 起，两条 ETF 份额采集链路全部停用**，ETF 数据只认 App 上传的 4 只：
+
+| 链路 | 产出 | 停用方式 |
+|---|---|---|
+| `scripts/collect_etf.py`（19 只宽基，东财 f84） | `hk_data/etf/` | 脚本内置开关，默认直接退出 |
+| `scripts/fetch_szse_etf_shares.py`（深市全市场 782 只） | `data/etf_shares.csv` | 脚本内置开关，默认直接退出 |
+
+临时恢复：分别设置环境变量 `ETF_COLLECT_ENABLE=1`、`ETF_SZSE_COLLECT_ENABLE=1` 后再运行。
+
+注：`fetch.yml` 的定时触发（工作日 18:30）此前已因深交所接口在境外 runner 上 Connection reset 而每天失败。脚本开关加上后，该任务即便触发也不会再写任何数据；如需彻底消除每日失败告警，可在 GitHub 网页 Actions 页面对「深交所ETF份额抓取」执行 Disable workflow。

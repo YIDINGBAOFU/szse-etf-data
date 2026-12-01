@@ -23,8 +23,8 @@ import os
 import sys
 
 from common import (Blocked, LIMITER, PUSH2_HOSTS, already_done, choose_entry, dataset_path,
-                    fetch_latest_trade_date, log, main_wrap, now_cst, num, http_json,
-                    write_csv_gz)
+                    fetch_latest_trade_date, hk_connect_codes, log, main_wrap, now_cst,
+                    num, http_json, write_csv_gz)
 
 FS = "b:DLMK0146"   # 港股通可买标的（沪港通+深港通），实测 666 只，纯股票
 # 板块总量合理性区间：超出说明板块参数被改动或接口换了口径，宁可报错也不写错数据
@@ -81,15 +81,26 @@ def collect():
     ENTRY = choose_entry(probe_path())
     log(f"本次采集入口 = {ENTRY}")
 
+    # 板块名单兜底：板块快照偶发包含当期已调出的标的（如 12-01 的 02384、02963），
+    # 这里再按港股通清单过滤一遍，保证日线与持股、沽空标的完全同口径。
+    allow = hk_connect_codes()
+    log(f"港股通名单 {len(allow)} 只，板块外标的将被剔除")
+
     rows, total, pages, skipped = [], None, 0, []
     seen = set()
     missing = []
+    self_out = []
 
     def absorb(diff):
         got = 0
         for it in diff:
             code = str(it.get("f12") or "").zfill(5)
             if code in seen:
+                continue
+            if code not in allow:
+                self_out.append(code)
+                seen.add(code)
+                got += 1
                 continue
             c = num(it.get("f2"))
             # 停牌股 clist 返回 '-'，绝不能把空值写进去覆盖历史有效收盘价
@@ -183,6 +194,8 @@ def collect():
         # 缺页但覆盖达标：写入，同时用 warning 留痕，便于在 Actions 摘要里看到
         log(f"::warning::仍有缺页 {missing}，覆盖率 {coverage:.1%}，按现有数据写入")
 
+    if self_out:
+        log(f"剔除港股通名单外标的 {len(self_out)} 只：{sorted(set(self_out))}")
     size = write_csv_gz(dataset_path("daily", trade_date), HEADER, rows)
     log(f"写出 daily {trade_date}：{len(rows)} 只有效行情"
         f"（覆盖 {coverage:.1%}，{pages} 页），{size/1024:.1f} KB")

@@ -19,6 +19,7 @@ import os
 import random
 import re
 import sys
+import tempfile
 import time
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
@@ -289,6 +290,123 @@ def num(x):
         return float(s)
     except ValueError:
         return None
+
+
+# ---------------- 港股通标的清单（港股数据统一口径） ----------------
+
+# 东财港股通板块：沪港通 + 深港通下港股通现存标的（交易所名单动态驱动，
+# 每半年检讨调整自动跟随，无需硬编码代码表）。实测 666 只，全部为股票，
+# 天然不含 ETF / 杠杆产品 / 人民币柜台重复标的。
+HK_FS = "b:DLMK0146"
+
+# 板块总量合理区间：超出说明板块参数失效或接口换了口径，宁可报错也不写错数据
+HK_LIST_MIN, HK_LIST_MAX = 400, 900
+
+_HK_CODES_CACHE = None
+
+
+def _codes_cache_file():
+    """名单缓存文件：供同一次运行内的多个采集脚本复用，省 7 次请求。
+
+    默认落在 GitHub Actions 的 RUNNER_TEMP（本地跑退回系统临时目录），
+    刻意不写进 hk_data/，避免缓存文件被提交回仓库。
+    """
+    p = (os.environ.get("HK_CODES_CACHE") or "").strip()
+    if p:
+        return p
+    base = os.environ.get("RUNNER_TEMP") or tempfile.gettempdir()
+    return os.path.join(base, "hk_codes_cache.json")
+
+
+def _load_codes_cache():
+    p = _codes_cache_file()
+    if not p or not os.path.exists(p):
+        return None
+    try:
+        with open(p, encoding="utf-8") as f:
+            d = json.load(f)
+        if d.get("date") == now_cst().strftime("%Y-%m-%d") and d.get("codes"):
+            return {str(c).zfill(5) for c in d["codes"]}
+    except Exception:
+        return None
+    return None
+
+
+def _save_codes_cache(codes):
+    p = _codes_cache_file()
+    if not p:
+        return
+    try:
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump({"date": now_cst().strftime("%Y-%m-%d"), "codes": sorted(codes)}, f)
+    except Exception as e:
+        log(f"名单缓存写入失败（不影响采集）：{type(e).__name__}: {e}")
+
+
+def hk_connect_codes(force=False):
+    """返回港股通可买标的 5 位代码集合，供所有港股采集统一过滤。
+
+    日线、港股通持股、沽空三类数据都以这一份名单为准，避免出现
+    "日线已是港股通口径、沽空还是全市场"的口径分裂。
+
+    拉取失败或结果明显残缺时抛异常，由调用方决定停采还是显式降级，
+    绝不静默放行全量数据。
+    """
+    global _HK_CODES_CACHE
+    if _HK_CODES_CACHE is not None and not force:
+        return _HK_CODES_CACHE
+    if not force:
+        cached = _load_codes_cache()
+        if cached:
+            _HK_CODES_CACHE = cached
+            log(f"港股通清单 {len(cached)} 只（读运行内缓存）")
+            return cached
+
+    probe = ("/api/qt/clist/get?pn=1&pz=100&po=1&np=1&fltt=2&invt=2&fid=f12"
+             f"&fs={HK_FS}&fields=f12,f14")
+    entry = choose_entry(probe)
+    log(f"港股通清单入口 = {entry}")
+
+    codes, total, pn = set(), None, 1
+    while pn <= 12:
+        url = (f"https://{entry}/api/qt/clist/get?pn={pn}&pz=100&po=1&np=1"
+               f"&fltt=2&invt=2&fid=f12&fs={HK_FS}&fields=f12,f14")
+        try:
+            j = http_json(url, tag=f"hklist p{pn}")
+        except Blocked:
+            raise
+        except Exception as e:
+            log(f"  清单 pn={pn} 拉取失败（{type(e).__name__}），重试一次")
+            j = http_json(url, tag=f"hklist p{pn} retry")
+
+        d = j.get("data") or {}
+        if not d:
+            break
+        t = d.get("total")
+        if t is not None:
+            total = t
+            if not (HK_LIST_MIN <= t <= HK_LIST_MAX):
+                raise RuntimeError(
+                    f"港股通板块 total={t} 超出合理区间 [{HK_LIST_MIN},{HK_LIST_MAX}]，"
+                    f"疑似板块参数失效，拒绝按错误名单过滤")
+        diff = d.get("diff") or []
+        if not diff:
+            break
+        for it in diff:
+            c = str(it.get("f12") or "").strip()
+            if c.isdigit():
+                codes.add(c.zfill(5))
+        if total is not None and pn * 100 >= total:
+            break
+        pn += 1
+
+    if len(codes) < HK_LIST_MIN:
+        raise RuntimeError(
+            f"港股通清单只拿到 {len(codes)} 只，明显不完整，拒绝按残缺名单过滤")
+    _HK_CODES_CACHE = codes
+    _save_codes_cache(codes)
+    log(f"港股通清单 {len(codes)} 只（板块 total={total}，{pn} 页）")
+    return codes
 
 
 def main_wrap(fn):

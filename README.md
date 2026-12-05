@@ -47,6 +47,8 @@ data/cls/
 | `title` | string | 标题 |
 | `brief` | string | 正文摘要 |
 
+> `title` 偶尔为空字符串(财联社个别条目只有正文),读取时请用 `brief` 兜底,不要当成坏数据。
+
 ### 1.4 `src` 来源编码(重要)
 
 | `src` | 来源 | `src_name` |
